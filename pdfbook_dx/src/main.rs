@@ -14,7 +14,7 @@ use dioxus::html::{MountedData, MountedEvent};
 use dioxus::prelude::*;
 use icons::{
     ArrowLeft, ChevronLeft, ChevronRight, Copy as CopyIcon, FolderPlus, Highlighter,
-    Library as LibraryIcon, Moon, Palette, Search, StickyNote, Sun, Trash2, Upload, X, ZoomIn, ZoomOut,
+    Library as LibraryIcon, Moon, Palette, Pencil, Search, StickyNote, Sun, Trash2, Upload, X, ZoomIn, ZoomOut,
 };
 use library::{Book, Library};
 use pdf::{Selection, Theme};
@@ -53,6 +53,7 @@ struct St {
     moved: Signal<bool>,
     note: Signal<Option<String>>,
     confirm: Signal<Option<PathBuf>>,
+    rename: Signal<Option<(PathBuf, String)>>,
     box_size: Signal<(f64, f64)>,
     box_mount: Signal<Option<Rc<MountedData>>>,
 }
@@ -260,6 +261,7 @@ fn App() -> Element {
         moved: use_signal(|| false),
         note: use_signal(|| None),
         confirm: use_signal(|| None),
+        rename: use_signal(|| None),
         box_size: use_signal(|| (1.0f64, 1.0f64)),
         box_mount: use_signal(|| None),
     };
@@ -287,14 +289,14 @@ fn App() -> Element {
         .path
         .read()
         .as_ref()
-        .map(|p| Book { path: p.clone(), opened: 0, page: 0, pages: 0 }.title())
+        .map(|p| st.lib.read().title_for(p))
         .unwrap_or_else(|| "No book".into());
     let sel = st.sel.read().clone();
     let confirm = st.confirm.read().clone();
+    let rename_now = st.rename.read().clone();
     let confirm_name = confirm
         .as_ref()
-        .and_then(|p| p.file_stem())
-        .map(|s| s.to_string_lossy().to_string())
+        .map(|p| st.lib.read().title_for(p))
         .unwrap_or_default();
     let pct = if count > 0 { (page + 1) as f64 * 100.0 / count as f64 } else { 0.0 };
 
@@ -326,6 +328,12 @@ fn App() -> Element {
                 let ctrl = e.modifiers().ctrl() || e.modifiers().meta();
                 let key = e.key();
                 // While a dialog is open, keys belong to it.
+                if st.rename.peek().is_some() {
+                    if key == Key::Escape {
+                        st.rename.clone().set(None);
+                    }
+                    return;
+                }
                 if st.confirm.peek().is_some() {
                     if key == Key::Escape {
                         st.confirm.clone().set(None);
@@ -538,6 +546,42 @@ fn App() -> Element {
                 div { class: "status", "{status}" }
             }
 
+            // ----- rename dialog -----
+            if let Some((_, draft)) = rename_now.clone() {
+                div { class: "modal-back",
+                    div { class: "modal",
+                        p { strong { "Rename in library" } }
+                        p { class: "muted", "Only the name shown in the library changes. The file keeps its name." }
+                        input {
+                            r#type: "text",
+                            autofocus: true,
+                            value: "{draft}",
+                            oninput: move |e: FormEvent| {
+                                let mut r = st.rename;
+                                let current = r.peek().clone();
+                                if let Some((p, _)) = current {
+                                    r.set(Some((p, e.value())));
+                                }
+                            },
+                        }
+                        div { class: "bar",
+                            button {
+                                onclick: move |_| {
+                                    let current = st.rename.peek().clone();
+                                    if let Some((p, name)) = current {
+                                        let mut lib = st.lib;
+                                        lib.write().rename(&p, &name);
+                                    }
+                                    st.rename.clone().set(None);
+                                },
+                                "Save"
+                            }
+                            button { onclick: move |_| st.rename.clone().set(None), "Cancel" }
+                        }
+                    }
+                }
+            }
+
             // ----- remove-from-library confirmation -----
             if let Some(path) = confirm.clone() {
                 div { class: "modal-back",
@@ -597,13 +641,18 @@ fn App() -> Element {
 #[component]
 fn LibraryList(st: St) -> Element {
     let query = st.search.read().trim().to_lowercase();
-    let books: Vec<Book> = st
-        .lib
-        .read()
-        .sorted()
-        .into_iter()
-        .filter(|b| query.is_empty() || b.title().to_lowercase().contains(&query))
-        .collect();
+    // (book, name shown in the library)
+    let books: Vec<(Book, String)> = {
+        let lib = st.lib.read();
+        lib.sorted()
+            .into_iter()
+            .map(|b| {
+                let name = lib.title_for(&b.path);
+                (b, name)
+            })
+            .filter(|(_, name)| query.is_empty() || name.to_lowercase().contains(&query))
+            .collect()
+    };
     let total = st.lib.read().books.len();
     let folders = st.lib.read().folders.len();
     let counts = format!(
@@ -624,7 +673,7 @@ fn LibraryList(st: St) -> Element {
                 if books.is_empty() {
                     div { class: "empty muted", "No matches" }
                 }
-                for b in books {
+                for (b, library_title) in books {
                     div {
                         key: "{b.path.display()}",
                         class: "row",
@@ -633,7 +682,7 @@ fn LibraryList(st: St) -> Element {
                             move |_| st.open(p.clone())
                         },
                         div { class: "row-text",
-                            div { class: "t", "{b.title()}" }
+                            div { class: "t", "{library_title}" }
                             div { class: "s",
                                 if b.pages > 0 && b.page > 0 {
                                     "Page {b.page + 1} of {b.pages} · {(b.page + 1) as f64 * 100.0 / b.pages as f64:.0}%"
@@ -643,6 +692,19 @@ fn LibraryList(st: St) -> Element {
                                     "Not started"
                                 }
                             }
+                        }
+                        button {
+                            class: "icon-btn row-del",
+                            title: "Rename in library (the file is not renamed)",
+                            onclick: {
+                                let p = b.path.clone();
+                                let current = library_title.clone();
+                                move |e: MouseEvent| {
+                                    e.stop_propagation();
+                                    st.rename.clone().set(Some((p.clone(), current.clone())));
+                                }
+                            },
+                            Pencil { class: "ic" }
                         }
                         button {
                             class: "icon-btn row-del",

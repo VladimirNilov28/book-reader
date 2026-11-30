@@ -15,18 +15,14 @@ pub struct Book {
     pub pages: usize,
 }
 
-impl Book {
-    pub fn title(&self) -> String {
-        self.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
-    }
-}
-
 #[derive(Default, Clone, Debug)]
 pub struct Library {
     pub books: Vec<Book>,
     pub folders: Vec<PathBuf>,
     // Books the user removed from the library; the folder scan skips them.
     pub hidden: Vec<PathBuf>,
+    // Display names the user gave books (rename). Files on disk are not renamed.
+    pub names: Vec<(PathBuf, String)>,
 }
 
 fn data_dir() -> Option<PathBuf> {
@@ -55,6 +51,7 @@ impl Library {
                     }),
                     ["F", folder] => lib.folders.push(PathBuf::from(folder)),
                     ["X", path] => lib.hidden.push(PathBuf::from(path)),
+                    ["N", path, name] => lib.names.push((PathBuf::from(path), name.to_string())),
                     _ => {}
                 }
             }
@@ -85,7 +82,28 @@ impl Library {
         for h in &self.hidden {
             text.push_str(&format!("X\t{}\n", h.display()));
         }
+        for (p, n) in &self.names {
+            text.push_str(&format!("N\t{}\t{}\n", p.display(), n));
+        }
         let _ = std::fs::write(dir.join("library.txt"), text);
+    }
+
+    // Name shown in the library: the user's name if set, otherwise the file name.
+    pub fn title_for(&self, path: &Path) -> String {
+        match self.names.iter().find(|(p, _)| p == path) {
+            Some((_, n)) => n.clone(),
+            None => path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(),
+        }
+    }
+
+    // Set a display name. An empty name goes back to the file name.
+    pub fn rename(&mut self, path: &Path, name: &str) {
+        let name = name.trim();
+        self.names.retain(|(p, _)| p != path);
+        if !name.is_empty() {
+            self.names.push((path.to_path_buf(), name.to_string()));
+        }
+        self.save();
     }
 
     pub fn get(&self, path: &Path) -> Option<&Book> {
@@ -142,7 +160,7 @@ impl Library {
         v.sort_by(|a, b| {
             b.opened
                 .cmp(&a.opened)
-                .then_with(|| a.title().to_lowercase().cmp(&b.title().to_lowercase()))
+                .then_with(|| self.title_for(&a.path).to_lowercase().cmp(&self.title_for(&b.path).to_lowercase()))
         });
         v
     }
