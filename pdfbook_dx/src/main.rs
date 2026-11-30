@@ -52,6 +52,7 @@ struct St {
     down: Signal<Option<(f64, f64)>>,
     moved: Signal<bool>,
     note: Signal<Option<String>>,
+    confirm: Signal<Option<PathBuf>>,
     box_size: Signal<(f64, f64)>,
     box_mount: Signal<Option<Rc<MountedData>>>,
 }
@@ -258,6 +259,7 @@ fn App() -> Element {
         down: use_signal(|| None),
         moved: use_signal(|| false),
         note: use_signal(|| None),
+        confirm: use_signal(|| None),
         box_size: use_signal(|| (1.0f64, 1.0f64)),
         box_mount: use_signal(|| None),
     };
@@ -288,6 +290,12 @@ fn App() -> Element {
         .map(|p| Book { path: p.clone(), opened: 0, page: 0, pages: 0 }.title())
         .unwrap_or_else(|| "No book".into());
     let sel = st.sel.read().clone();
+    let confirm = st.confirm.read().clone();
+    let confirm_name = confirm
+        .as_ref()
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     let pct = if count > 0 { (page + 1) as f64 * 100.0 / count as f64 } else { 0.0 };
 
     // Selection rectangles as percentages of the page image.
@@ -317,6 +325,13 @@ fn App() -> Element {
             onkeydown: move |e: KeyboardEvent| {
                 let ctrl = e.modifiers().ctrl() || e.modifiers().meta();
                 let key = e.key();
+                // While a dialog is open, keys belong to it.
+                if st.confirm.peek().is_some() {
+                    if key == Key::Escape {
+                        st.confirm.clone().set(None);
+                    }
+                    return;
+                }
                 // While the note dialog is open, keys belong to the text box.
                 if st.note.peek().is_some() {
                     if key == Key::Escape {
@@ -523,6 +538,28 @@ fn App() -> Element {
                 div { class: "status", "{status}" }
             }
 
+            // ----- remove-from-library confirmation -----
+            if let Some(path) = confirm.clone() {
+                div { class: "modal-back",
+                    div { class: "modal",
+                        p { strong { "Remove from library?" } }
+                        p { class: "quote", "\"{confirm_name}\"" }
+                        p { class: "muted", "The PDF file is not deleted. You can add it back with Open file." }
+                        div { class: "bar",
+                            button {
+                                onclick: move |_| {
+                                    let mut lib = st.lib;
+                                    lib.write().remove(&path);
+                                    st.confirm.clone().set(None);
+                                },
+                                "Remove"
+                            }
+                            button { onclick: move |_| st.confirm.clone().set(None), "Cancel" }
+                        }
+                    }
+                }
+            }
+
             // ----- note dialog -----
             if let Some(draft) = st.note.read().clone() {
                 div { class: "modal-back",
@@ -614,8 +651,7 @@ fn LibraryList(st: St) -> Element {
                                 let p = b.path.clone();
                                 move |e: MouseEvent| {
                                     e.stop_propagation();
-                                    let mut lib = st.lib;
-                                    lib.write().remove(&p);
+                                    st.confirm.clone().set(Some(p.clone()));
                                 }
                             },
                             Trash2 { class: "ic" }
