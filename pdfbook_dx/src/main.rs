@@ -563,19 +563,14 @@ fn App() -> Element {
                                     r.set(Some((p, e.value())));
                                 }
                             },
+                            onkeydown: move |e: KeyboardEvent| {
+                                if e.key() == Key::Enter {
+                                    save_rename(st);
+                                }
+                            },
                         }
                         div { class: "bar",
-                            button {
-                                onclick: move |_| {
-                                    let current = st.rename.peek().clone();
-                                    if let Some((p, name)) = current {
-                                        let mut lib = st.lib;
-                                        lib.write().rename(&p, &name);
-                                    }
-                                    st.rename.clone().set(None);
-                                },
-                                "Save"
-                            }
+                            button { onclick: move |_| save_rename(st), "Save" }
                             button { onclick: move |_| st.rename.clone().set(None), "Cancel" }
                         }
                     }
@@ -742,6 +737,16 @@ fn copy_selection(st: St) {
             Err(e) => st.status.clone().set(format!("Copy failed: {e}")),
         }
     }
+}
+
+// Save the name typed in the rename dialog (Enter or Save button).
+fn save_rename(st: St) {
+    let current = st.rename.peek().clone();
+    if let Some((p, name)) = current {
+        let mut lib = st.lib;
+        lib.write().rename(&p, &name);
+    }
+    st.rename.clone().set(None);
 }
 
 fn open_dialog(st: St) {
