@@ -1,0 +1,20 @@
+# Build output
+target/
+**/target/
+
+# Binaries and runtime DLLs (rebuild, or see README for where to get them)
+*.exe
+*.dll
+*.pdb
+
+# Books and test data (personal files, never commit)
+test_data/
+*.pdf
+*.pdf.tmp
+
+# Editor / OS noise
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
