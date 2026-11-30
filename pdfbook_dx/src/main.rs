@@ -14,7 +14,7 @@ use dioxus::html::{MountedData, MountedEvent};
 use dioxus::prelude::*;
 use icons::{
     ArrowLeft, ChevronLeft, ChevronRight, Copy as CopyIcon, FolderPlus, Highlighter,
-    Library as LibraryIcon, Moon, Palette, Search, StickyNote, Sun, Upload, X, ZoomIn, ZoomOut,
+    Library as LibraryIcon, Moon, Palette, Search, StickyNote, Sun, Trash2, Upload, X, ZoomIn, ZoomOut,
 };
 use library::{Book, Library};
 use pdf::{Selection, Theme};
@@ -595,15 +595,30 @@ fn LibraryList(st: St) -> Element {
                             let p = b.path.clone();
                             move |_| st.open(p.clone())
                         },
-                        div { class: "t", "{b.title()}" }
-                        div { class: "s",
-                            if b.pages > 0 && b.page > 0 {
-                                "Page {b.page + 1} of {b.pages} · {(b.page + 1) as f64 * 100.0 / b.pages as f64:.0}%"
-                            } else if b.opened > 0 {
-                                "Opened"
-                            } else {
-                                "Not started"
+                        div { class: "row-text",
+                            div { class: "t", "{b.title()}" }
+                            div { class: "s",
+                                if b.pages > 0 && b.page > 0 {
+                                    "Page {b.page + 1} of {b.pages} · {(b.page + 1) as f64 * 100.0 / b.pages as f64:.0}%"
+                                } else if b.opened > 0 {
+                                    "Opened"
+                                } else {
+                                    "Not started"
+                                }
                             }
+                        }
+                        button {
+                            class: "icon-btn row-del",
+                            title: "Remove from library (the file is kept)",
+                            onclick: {
+                                let p = b.path.clone();
+                                move |e: MouseEvent| {
+                                    e.stop_propagation();
+                                    let mut lib = st.lib;
+                                    lib.write().remove(&p);
+                                }
+                            },
+                            Trash2 { class: "ic" }
                         }
                     }
                 }
@@ -680,7 +695,11 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .search input { width: 100%; }
 .count { padding: 6px 10px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--border); }
 .list { flex: 1; overflow-y: auto; }
-.row { padding: 9px 10px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.row { padding: 9px 10px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.row-text { flex: 1; min-width: 0; }
+.row-del { opacity: 0.5; flex-shrink: 0; }
+.row:hover .row-del { opacity: 1; }
+.row-del:hover { color: #e5484d; border-color: #e5484d; }
 .row:hover { background: var(--btn); }
 .row .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .s, .muted { color: var(--muted); font-size: 11px; }

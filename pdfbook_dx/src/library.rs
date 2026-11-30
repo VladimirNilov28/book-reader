@@ -25,6 +25,8 @@ impl Book {
 pub struct Library {
     pub books: Vec<Book>,
     pub folders: Vec<PathBuf>,
+    // Books the user removed from the library; the folder scan skips them.
+    pub hidden: Vec<PathBuf>,
 }
 
 fn data_dir() -> Option<PathBuf> {
@@ -52,6 +54,7 @@ impl Library {
                         pages: pages.parse().unwrap_or(0),
                     }),
                     ["F", folder] => lib.folders.push(PathBuf::from(folder)),
+                    ["X", path] => lib.hidden.push(PathBuf::from(path)),
                     _ => {}
                 }
             }
@@ -79,6 +82,9 @@ impl Library {
         for f in &self.folders {
             text.push_str(&format!("F\t{}\n", f.display()));
         }
+        for h in &self.hidden {
+            text.push_str(&format!("X\t{}\n", h.display()));
+        }
         let _ = std::fs::write(dir.join("library.txt"), text);
     }
 
@@ -86,8 +92,9 @@ impl Library {
         self.books.iter().find(|b| b.path == path)
     }
 
-    // Record that a book was opened or read to a page.
+    // Record that a book was opened or read to a page. Opening a hidden book shows it again.
     pub fn touch(&mut self, path: &Path, page: usize, pages: usize) {
+        self.hidden.retain(|h| h != path);
         let now = now_unix();
         match self.books.iter_mut().find(|b| b.path == path) {
             Some(b) => {
@@ -107,6 +114,9 @@ impl Library {
         }
         let mut changed = false;
         for path in found {
+            if self.hidden.contains(&path) {
+                continue;
+            }
             if !self.books.iter().any(|b| b.path == path) {
                 self.books.push(Book { path, opened: 0, page: 0, pages: 0 });
                 changed = true;
@@ -115,6 +125,15 @@ impl Library {
         if changed {
             self.save();
         }
+    }
+
+    // Remove a book from the library (the PDF file itself is kept).
+    pub fn remove(&mut self, path: &Path) {
+        self.books.retain(|b| b.path != path);
+        if !self.hidden.iter().any(|h| h == path) {
+            self.hidden.push(path.to_path_buf());
+        }
+        self.save();
     }
 
     // Recently read first, then never-opened books by title.
