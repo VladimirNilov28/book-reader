@@ -543,7 +543,7 @@ fn App() -> Element {
                 div { class: "modal-back",
                     div { class: "modal",
                         p { strong { "Remove from library?" } }
-                        p { class: "quote", "\"{confirm_name}\"" }
+                        p { class: "quote name", title: "{confirm_name}", "\"{confirm_name}\"" }
                         p { class: "muted", "The PDF file is not deleted. You can add it back with Open file." }
                         div { class: "bar",
                             button {
@@ -751,6 +751,7 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; }
 .modal { background: var(--chrome); border: 1px solid var(--border); border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 8px; }
 .quote { margin: 0; color: var(--muted); font-style: italic; font-size: 12px; }
+.quote.name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; padding: 0; }
 .icon-btn .ic { width: 15px; height: 15px; }
 .ic { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
